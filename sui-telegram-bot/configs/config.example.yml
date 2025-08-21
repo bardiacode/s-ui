@@ -1,0 +1,10 @@
+# Telegram Bot Settings
+telegram:
+  token: "YOUR_TELEGRAM_BOT_TOKEN" # توکن ربات تلگرام خود را اینجا وارد کنید
+  admin_ids:
+    - 123456789 # لیست شناسه‌های عددی ادمین‌های ربات
+
+# S-UI Panel API Settings
+sui_panel:
+  api_host: "http://localhost:2095" # آدرس کامل پنل S-UI
+  api_token: "YOUR_SUI_API_TOKEN"   # توکن API که از پنل S-UI دریافت کرده‌اید
