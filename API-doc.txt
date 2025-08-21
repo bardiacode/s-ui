@@ -1,0 +1,184 @@
+مستندات کامل و نهایی S-UI REST API (نسخه ۲)
+
+این مستندات به صورت جامع، نحوه تعامل با REST API پنل S-UI را شرح می‌دهد. این API برای اتوماسیون، یکپارچه‌سازی با سایر سرویس‌ها و مدیریت پنل از طریق برنامه‌های خارجی طراحی شده است.
+
+S-UI از دو نوع سرویس API پشتیبانی می‌کند:
+
+    API فرانت‌اند (/api): برای رابط کاربری وب طراحی شده و از سشن مبتنی بر لاگین و کوکی استفاده می‌کند. (خارج از محدوده این مستندات)
+
+    REST API با توکن (/apiv2): برای برنامه‌های خارجی که نیاز به احراز هویت از طریق توکن‌های API دارند.
+
+۱. احراز هویت (Authentication)
+
+تمامی درخواست‌ها به اندپوینت‌های /apiv2 نیازمند احراز هویت از طریق توکن هستند.
+ایجاد توکن API
+
+    در پنل S-UI، به صفحه Admin بروید.
+
+    یک توکن API جدید ایجاد کنید.
+
+    مهم: به دلایل امنیتی، حتماً تاریخ انقضا برای توکن تعیین کرده و توکن‌ها را به صورت دوره‌ای تعویض کنید.
+
+    توکن ایجاد شده را کپی و در مکانی امن ذخیره کنید، زیرا پس از بسته شدن پنجره، دیگر نمایش داده نخواهد شد.
+
+استفاده از توکن در درخواست‌ها
+
+توکن را در هدر Token هر درخواست HTTP قرار دهید.
+
+curl -H "Token: <Your_API_Token>" "http://localhost:2095/app/apiv2/status"
+
+
+۲. ساختار پاسخ (Response Structure)
+
+تمام پاسخ‌های API از یک ساختار JSON ثابت پیروی می‌کنند:
+
+{
+  "success": true,
+  "msg": "پیام عملیات",
+  "obj": {}
+}
+
+
+    success (boolean): وضعیت موفقیت درخواست را نشان می‌دهد. true برای موفقیت و false برای شکست.
+
+    msg (string): در صورت شکست، حاوی پیام خطا است. در صورت موفقیت، ممکن است یک پیام تاییدی یا یک رشته خالی باشد.
+
+    obj (object | array | null): داده‌های اصلی درخواست شده یا نتیجه عملیات در این فیلد قرار می‌گیرد.
+
+مثال پاسخ موفق:
+
+{
+  "success": true,
+  "msg": "",
+  "obj": [
+    {
+      "id": 1,
+      "tag": "vless-inbound",
+      "protocol": "vless",
+      "...": "..."
+    }
+  ]
+}
+
+
+مثال پاسخ ناموفق (توکن نامعتبر):
+
+{
+  "success": false,
+  "msg": "Invalid token",
+  "obj": null
+}
+
+
+۳. اندپوینت اصلی: مدیریت داده‌ها (/apiv2/save)
+
+این اندپوینت قدرتمندترین و اصلی‌ترین مسیر API برای ایجاد، ویرایش و حذف تمام آبجکت‌های پنل است.
+
+POST /apiv2/save
+پارامترهای بدنه درخواست (Request Body)
+
+|
+
+| پارامتر | نوع | توضیحات | مقادیر مجاز |
+| object | string | نوع آبجکتی که قصد مدیریت آن را دارید. | inbounds, clients, outbounds, tls, endpoints, services, config, routes, dnsServers, dnsRules, dnsRuleset |
+| action | string | عملیاتی که می‌خواهید انجام دهید. | add (ایجاد)، update (ویرایش)، delete (حذف) |
+| data | JSON | آبجکت داده که شامل اطلاعات مورد نیاز برای عملیات است. | ساختار آن بسته به object و action متغیر است. |
+| initUsers | string | (اختیاری) برای ایجاد همزمان کاربران اولیه هنگام ساخت یک inbound جدید. | - |
+ساختار data و مثال‌های کاربردی برای save
+مدیریت کاربران (Clients)
+
+    object: "clients"
+
+    ساختار آبجکت Client:
+
+    {
+        "id": 0,
+        "name": "client-name",
+        "enable": true,
+        "email": "user@example.com",
+        "inbounds": ["vless-inbound-tag-1", "trojan-inbound-tag-2"],
+        "expiryTime": 1729382400000, // به صورت Unix Millisecond
+        "volume": 10737418240, // به بایت (در اینجا ۱۰ گیگابایت)
+        "ipLimit": 0, // 0 یعنی نامحدود
+        "flow": "xtls-rprx-vision" // (اختیاری)
+    }
+
+
+    مثال ۱: ایجاد کاربر جدید (action: "add")
+
+    curl -X POST -H "Token: <Your_Token>" \
+         -d '{
+               "object": "clients",
+               "action": "add",
+               "data": {
+                 "name": "test-user-1",
+                 "enable": true,
+                 "email": "test1@domain.com",
+                 "inbounds": ["vless-inbound-tag"],
+                 "expiryTime": 1732059600000,
+                 "volume": 5368709120
+               }
+             }' "http://localhost:2095/app/apiv2/save"
+
+
+مدیریت خروجی‌ها (Outbounds)
+
+    object: "outbounds"
+
+    مثال: ایجاد یک Outbound از نوع Direct
+
+    curl -X POST -H "Token: <Your_Token>" \
+         -d '{
+               "object": "outbounds",
+               "action": "add",
+               "data": {
+                 "tag": "direct-api",
+                 "protocol": "direct",
+                 "protocol_settings": {}
+               }
+             }' "http://localhost:2095/app/apiv2/save"
+
+
+۴. اندپوینت‌های سیستمی (POST)
+
+| اندپوینت | توضیحات | بدنه درخواست |
+| POST /apiv2/restartApp | راه‌اندازی مجدد پنل S-UI. | ندارد |
+| POST /apiv2/restartSb | راه‌اندازی مجدد هسته Sing-box. | ندارد |
+| POST /apiv2/linkConvert | تبدیل یک لینک کانفیگ به ساختار JSON. | {"link": "vmess://..."} |
+| POST /apiv2/importdb | وارد کردن (Import) پایگاه داده از یک فایل. | multipart/form-data با فیلد db. |
+۵. اندپوینت‌های دریافت اطلاعات (GET)
+
+| اندپوینت | توضیحات | پارامترهای Query |
+| GET /apiv2/load | بارگیری تمام داده‌های پنل. | lu (string): آخرین زمان به‌روزرسانی (Unix timestamp). |
+| GET /apiv2/inbounds | دریافت لیست ورودی‌ها یا یک ورودی خاص. | id (integer, اختیاری). |
+| GET /apiv2/outbounds | دریافت لیست خروجی‌ها. | ندارد |
+| GET /apiv2/endpoints | دریافت لیست اندپوینت‌ها. | ندارد |
+| GET /apiv2/services | دریافت لیست سرویس‌ها. | ندارد |
+| GET /apiv2/tls | دریافت لیست تنظیمات TLS. | ندارد |
+| GET /apiv2/clients | دریافت لیست کاربران یا یک کاربر خاص. | id (integer), name (string), email (string) - (اختیاری) |
+| GET /apiv2/config | دریافت آبجکت‌های پیکربندی. | ندارد |
+| GET /apiv2/users | بازیابی لیست کاربران (مشابه clients). | ندارد |
+| GET /apiv2/settings | دریافت تنظیمات برنامه. | ندارد |
+| GET /apiv2/stats | دریافت داده‌های آماری ترافیک. | resource (string), tag (string), limit (integer, پیش‌فرض: 100) |
+| GET /apiv2/status | دریافت وضعیت لحظه‌ای سرور. | r (string): انواع درخواست (جدا شده با کاما). مقادیر: cpu,mem,net,sys,sbd,dsk,swp,dio |
+| GET /apiv2/onlines | دریافت لیست کاربران آنلاین. | ندارد |
+| GET /apiv2/logs | بازیابی لاگ‌های سرور. | c (integer): تعداد لاگ, l (string): سطح لاگ. |
+| GET /apiv2/changes | دریافت تاریخچه تغییرات کاربران. | a (string, اختیاری): نام عامل, k (string, اختیاری): کلید, c (integer) محدودیت. |
+| GET /apiv2/keypairs | تولید جفت کلید. | k: ech, tls, reality, wireguard. o (اختیاری): serverName برای tls و ech. |
+| GET /apiv2/getdb | دانلود فایل پشتیبان پایگاه داده. | exclude (string): فیلدهای مستثنی. مقادیر: stats, changes. |
+جزئیات و مثال‌های کاربردی برای اندپوینت‌های GET
+
+    دریافت آمار ترافیک یک کاربر خاص
+
+    curl -H "Token: <Your_Token>" "http://localhost:2095/app/apiv2/stats?resource=user&tag=user3@domain.com&limit=50"
+
+
+        توضیحات پارامترهای stats:
+
+            resource: نوع منبع. مقادیر مجاز: inbound, outbound, user.
+
+            tag: اگر resource برابر inbound یا outbound باشد، tag آن را وارد کنید. اگر resource برابر user باشد، ایمیل کاربر را وارد کنید.
+
+    دریافت وضعیت سرور (CPU, Memory, Network)
+
+    curl -H "Token: <Your_Token>" "http://localhost:2095/app/apiv2/status?r=cpu,mem,net"
